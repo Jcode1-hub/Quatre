@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { modelsForClient } from "@/lib/providers";
+import { availableModels } from "@/lib/providers";
 
 export const runtime = "nodejs";
+
 export async function GET() {
-  return NextResponse.json({ models: modelsForClient(), demo: modelsForClient().every((model) => !model.available) }, { headers: { "Cache-Control": "no-store" } });
+  const models = availableModels().map(({ id, provider, providerName, name, description, capabilities, supportsReasoning, modalities }) => ({ id, provider, providerName, name, description, capabilities, supportsReasoning, modalities, available: true }));
+  return NextResponse.json({ models }, { headers: { "Cache-Control": "no-store" } });
 }

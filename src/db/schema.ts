@@ -1,5 +1,6 @@
 import { pgTable, text, timestamp, uuid, jsonb, pgEnum, integer, boolean, primaryKey, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { ConversationCoordination } from "../lib/conversation-types";
 
 export const conversationMode = pgEnum("conversation_mode", ["solo", "compare", "panel", "auto"]);
 export const quatreNotificationType = pgEnum("quatre_notification_type", [
@@ -126,6 +127,6 @@ export const messages = pgTable("messages", {
   content: text("content").notNull(),
   provider: text("provider"),
   model: text("model"),
-  coordination: jsonb("coordination").$type<{ mode: string; participantModels?: string[] }>(),
+  coordination: jsonb("coordination").$type<ConversationCoordination>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

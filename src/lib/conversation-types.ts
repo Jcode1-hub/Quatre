@@ -8,6 +8,7 @@ export type ResponseItem = {
   status: "waiting" | "thinking" | "complete" | "error";
   latencyMs?: number;
   perspective?: string;
+  phase?: "perspective" | "reply";
   demo: boolean;
   error?: string;
 };
@@ -26,11 +27,32 @@ export type Turn = {
   id: string;
   prompt: string;
   requestedMode: Mode;
-  mode: string;
+  mode: Mode;
   explanation?: string;
   responses: ResponseItem[];
   synthesis: string | null;
   synthesisDemo?: boolean;
+  synthesisError?: string;
+  contextIncluded?: boolean;
+  sharedContextProviders?: string[];
   streaming: boolean;
 };
 export type Conversation = { id: string; title: string; turns: Turn[] };
+
+export type ConversationCoordination = {
+  turnId?: string;
+  requestedMode?: Mode;
+  mode?: Mode;
+  kind?: "prompt" | "response" | "synthesis";
+  status?: ResponseItem["status"];
+  error?: string;
+  synthesisError?: string;
+  demo?: boolean;
+  latencyMs?: number;
+  explanation?: string;
+  displayModel?: string;
+  perspective?: string;
+  phase?: "perspective" | "reply";
+  contextIncluded?: boolean;
+  sharedContextProviders?: string[];
+};

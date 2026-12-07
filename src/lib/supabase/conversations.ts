@@ -1,6 +1,6 @@
 import "client-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Conversation, Turn } from "@/lib/conversation-types";
+import { normalizeResponseStatus, type Conversation, type ConversationCoordination, type Turn } from "@/lib/conversation-types";
 import { mergeConversations } from "@/lib/conversations";
 
 type CloudMessage = {
@@ -10,7 +10,7 @@ type CloudMessage = {
   content: string;
   provider: string | null;
   model: string | null;
-  coordination: { turnId?: string; kind?: string; requestedMode?: Turn["requestedMode"]; demo?: boolean; latencyMs?: number; explanation?: string; displayModel?: string; perspective?: string } | null;
+  coordination: ConversationCoordination | null;
 };
 type CloudConversation = { id: string; title: string; mode: Turn["requestedMode"] };
 const persistedSnapshots = new Map<string, string>();
@@ -23,9 +23,9 @@ function relatedId(turnId: string, sequence: number) {
 
 function toRows(conversation: Conversation) {
   return conversation.turns.flatMap((turn) => {
-    const common = { turnId: turn.id, requestedMode: turn.requestedMode, explanation: turn.explanation };
+    const common = { turnId: turn.id, requestedMode: turn.requestedMode, mode: turn.mode, explanation: turn.explanation, contextIncluded: turn.contextIncluded, sharedContextProviders: turn.sharedContextProviders, synthesisError: turn.synthesisError };
     const rows: { id: string; conversation_id: string; role: string; content: string; provider: string | null; model: string | null; coordination: CloudMessage["coordination"] }[] = [{ id: relatedId(turn.id, 0), conversation_id: conversation.id, role: "user", content: turn.prompt, provider: null, model: null, coordination: { ...common, kind: "prompt" } }];
-    turn.responses.forEach((response, index) => rows.push({ id: relatedId(turn.id, index + 1), conversation_id: conversation.id, role: "assistant", content: response.content, provider: response.provider, model: response.id, coordination: { ...common, kind: "response", demo: response.demo, latencyMs: response.latencyMs, displayModel: response.model, perspective: response.perspective } }));
+    turn.responses.forEach((response, index) => rows.push({ id: relatedId(turn.id, index + 1), conversation_id: conversation.id, role: "assistant", content: response.content, provider: response.provider, model: response.id, coordination: { ...common, kind: "response", status: response.status, error: response.error, demo: response.demo, latencyMs: response.latencyMs, displayModel: response.model, perspective: response.perspective, phase: response.phase } }));
     if (turn.synthesis) rows.push({ id: relatedId(turn.id, 10), conversation_id: conversation.id, role: "assistant", content: turn.synthesis, provider: "Quatre", model: "Synthesis", coordination: { ...common, kind: "synthesis", demo: turn.synthesisDemo } });
     return rows;
   });
@@ -38,12 +38,12 @@ function fromRows(conversation: CloudConversation, messages: CloudMessage[]): Co
     const turnId = coordination.turnId ?? message.id;
     let turn = turns.get(turnId);
     if (!turn) {
-      turn = { id: turnId, prompt: "", requestedMode: coordination.requestedMode ?? conversation.mode ?? "auto", mode: conversation.mode ?? "auto", explanation: coordination.explanation, responses: [], synthesis: null, streaming: false };
+      turn = { id: turnId, prompt: "", requestedMode: coordination.requestedMode ?? conversation.mode ?? "auto", mode: coordination.mode ?? conversation.mode ?? "auto", explanation: coordination.explanation, contextIncluded: coordination.contextIncluded, sharedContextProviders: coordination.sharedContextProviders, synthesisError: coordination.synthesisError, responses: [], synthesis: null, streaming: false };
       turns.set(turnId, turn);
     }
     if (coordination.kind === "prompt" || message.role === "user") turn.prompt = message.content;
     else if (coordination.kind === "synthesis") { turn.synthesis = message.content; turn.synthesisDemo = coordination.demo; }
-    else if (message.role === "assistant") turn.responses.push({ id: message.model ?? message.id, model: coordination.displayModel ?? message.model ?? "AI model", provider: message.provider ?? "AI provider", content: message.content, status: "complete", latencyMs: coordination.latencyMs, perspective: coordination.perspective, demo: coordination.demo ?? false });
+    else if (message.role === "assistant") turn.responses.push({ id: message.model ?? message.id, model: coordination.displayModel ?? message.model ?? "AI model", provider: message.provider ?? "AI provider", content: message.content, status: normalizeResponseStatus(coordination.status, message.content), error: coordination.error, latencyMs: coordination.latencyMs, perspective: coordination.perspective, phase: coordination.phase, demo: coordination.demo ?? false });
   }
   return { id: conversation.id, title: conversation.title, turns: [...turns.values()] };
 }

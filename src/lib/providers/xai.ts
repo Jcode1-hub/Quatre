@@ -1,16 +1,23 @@
 import { env } from "@/lib/env";
 import type { ProviderAdapter, ProviderRequest } from "./types";
 import { readEventStream } from "./sse";
+import { providerRequestSignal, throwProviderHttpError, throwProviderStreamError } from "./http";
 
 export const xaiProvider: ProviderAdapter = {
   async *stream({ model, prompt, system, history = [], signal }: ProviderRequest) {
-    const messages = [...(system ? [{ role: "system", content: system }] : []), ...history, { role: "user", content: prompt }];
-    const response = await fetch("https://api.x.ai/v1/chat/completions", { method: "POST", signal, headers: { Authorization: `Bearer ${env.XAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: model.apiModel, stream: true, max_tokens: 2048, messages }) });
-    if (!response.ok) throw new Error(`xAI request failed (${response.status}).`);
+    if (!env.XAI_API_KEY) throw new Error("xAI API key is not configured on the server.");
+    const input = [...(system ? [{ role: "system", content: system }] : []), ...history, { role: "user", content: prompt }];
+    const response = await fetch("https://api.x.ai/v1/responses", { method: "POST", signal: providerRequestSignal(signal), headers: { Authorization: `Bearer ${env.XAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: model.apiModel, input, stream: true, max_output_tokens: 2048 }) });
+    if (!response.ok) await throwProviderHttpError(response, "xAI");
+    let completed = false;
     for await (const data of readEventStream(response)) {
-      try { const chunk = JSON.parse(data); const text = chunk.choices?.[0]?.delta?.content; if (typeof text === "string") yield text; }
-      catch { /* Ignore provider metadata frames. */ }
+      let event: { type?: string; delta?: unknown; [key: string]: unknown };
+      try { event = JSON.parse(data); } catch { continue; }
+      throwProviderStreamError(event, "xAI");
+      if (event.type === "response.completed") completed = true;
+      if (event.type === "response.output_text.delta" && typeof event.delta === "string") yield event.delta;
     }
+    if (!completed && !signal?.aborted) throw new Error("xAI: The response stream ended before completion.");
   },
   async generate(request) {
     const started = Date.now(); let content = "";

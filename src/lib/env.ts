@@ -9,9 +9,11 @@ const schema = z.object({
   QUATRE_GATEWAY_URL: z.string().url().optional(),
   QUATRE_GATEWAY_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL_ID: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
-  GOOGLE_AI_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL_ID: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional(),
   XAI_API_KEY: z.string().optional(),
+  XAI_MODEL_ID: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional(),
 });
 
 export const env = schema.parse(process.env);

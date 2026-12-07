@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseMode, chooseModel, demoAnswer, demoModels, demoSynthesis, modelRegistry, planCoordination } from "./models";
+import { chooseMode, chooseModel, modelRegistry, planCoordination } from "./models";
 import { mergeConversations, normalizeConversationHistory } from "./conversations";
 
 describe("Quatre coordination", () => {
@@ -7,20 +7,21 @@ describe("Quatre coordination", () => {
     expect(chooseMode("Compare the pros and cons of these options")).toBe("compare");
     expect(chooseMode("Help me brainstorm a strategy from different perspectives")).toBe("panel");
     expect(chooseMode("Explain photosynthesis simply")).toBe("solo");
-    expect(planCoordination("Which university is better?", "auto", "gpt-5.1", modelRegistry).mode).toBe("compare");
-    expect(chooseModel("Write a welcoming lesson plan", modelRegistry).provider).toBe("anthropic");
+    expect(planCoordination("Which university is better?", "auto", "openai-default", modelRegistry).mode).toBe("compare");
+    expect(chooseModel("Write a welcoming lesson plan", modelRegistry)?.provider).toBe("anthropic");
   });
 
   it("uses one selected model for Solo and multiple available models for Compare", () => {
     const openAI = modelRegistry.filter((model) => model.provider === "openai");
-    expect(planCoordination("hello", "solo", "gpt-5.1", openAI).participants.map((model) => model.id)).toEqual(["gpt-5.1"]);
-    expect(planCoordination("hello", "compare", "gpt-4.1", modelRegistry).participants).toHaveLength(4);
+    expect(planCoordination("hello", "solo", "openai-default", openAI).participants.map((model) => model.id)).toEqual(["openai-default"]);
+    expect(planCoordination("hello", "compare", "openai-default", modelRegistry).participants.map((model) => model.provider)).toEqual(["openai", "anthropic"]);
+    expect(planCoordination("hello", "compare", "openai-default", []).participants).toEqual([]);
   });
 
-  it("keeps the demo response and synthesis separate and explicit", () => {
-    const response = demoAnswer("Plan a study routine", demoModels[0]);
-    expect(response).toContain("Try this today");
-    expect(demoSynthesis("Plan a study routine", [{ model: "Perspective 1", content: response }])).toContain("illustrative responses");
+  it("keeps the Google model visible but out of live coordination under current API terms", () => {
+    const plan = planCoordination("Compare these options", "compare", "openai-default", modelRegistry);
+    expect(plan.participants.some((model) => model.provider === "google")).toBe(false);
+    expect(modelRegistry.find((model) => model.provider === "google")?.apiModel).toBe("gemini-4-hydrogen");
   });
 
   it("merges guest and cloud histories without dropping either side", () => {
